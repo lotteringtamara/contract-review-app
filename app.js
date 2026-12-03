@@ -1,6 +1,10 @@
 (function () {
-  const WEBHOOK_URL =
-    "https://tamaralottering.app.n8n.cloud/webhook-test/fdc550f8-7aa6-4033-a462-f190e1133f84";
+  // Ingestion: receives the PDF once, right after upload.
+  const INGEST_URL =
+    "https://tamaralottering.app.n8n.cloud/webhook-test/8c3f7668-a0db-4757-a96b-5e0ab5b462f8";
+  // Chat: receives only the typed message, once per turn.
+  const CHAT_URL =
+    "https://tamaralottering.app.n8n.cloud/webhook-test/7819dc21-2556-4580-8e20-2295e09e2915";
   const EMPTY_NAME = "No contract uploaded";
 
   const $ = (id) => document.getElementById(id);
@@ -19,8 +23,17 @@
   const chips = $("chips");
 
   let objectUrl = null;
-  let currentFile = null;
-  let pending = false;
+  let pending = false; // a chat request is in flight
+  let ingested = false; // the current contract has been indexed successfully
+  let ingestToken = 0; // lets a newer upload cancel an older one still in flight
+
+  // Chat is usable only once a contract is indexed and no request is in flight.
+  function syncControls() {
+    const disabled = pending || !ingested;
+    sendBtn.disabled = disabled;
+    input.disabled = disabled;
+    chips.querySelectorAll(".chip").forEach((c) => (c.disabled = disabled));
+  }
 
   // ---- Chat rendering ----
   function scrollDown() {
@@ -106,12 +119,21 @@
   }
 
   // ---- Webhook ----
-  async function askWebhook(file, message) {
+  // Sends the PDF as binary form-data (field "data") to the ingestion webhook.
+  async function ingestContract(file) {
     const body = new FormData();
-    body.append("file", file, file.name);
+    body.append("data", file, file.name);
+
+    const res = await fetch(INGEST_URL, { method: "POST", body });
+    if (!res.ok) throw new Error("Ingestion returned status " + res.status);
+  }
+
+  // Sends only the typed message to the chat webhook.
+  async function askWebhook(message) {
+    const body = new FormData();
     body.append("message", message);
 
-    const res = await fetch(WEBHOOK_URL, { method: "POST", body });
+    const res = await fetch(CHAT_URL, { method: "POST", body });
     if (!res.ok) throw new Error("Webhook returned status " + res.status);
     const text = await res.text();
     return normalize(JSON.parse(text));
@@ -119,9 +141,8 @@
 
   function setPending(on) {
     pending = on;
-    sendBtn.disabled = on;
-    input.disabled = on;
-    if (!on) input.focus();
+    syncControls();
+    if (!on && ingested) input.focus();
   }
 
   async function send(text) {
@@ -130,7 +151,7 @@
 
     addMessage(text, "user");
 
-    if (!currentFile) {
+    if (!ingested) {
       addMessage("Please upload a contract first so I can answer from it.", "bot");
       return;
     }
@@ -138,7 +159,7 @@
     setPending(true);
     const typing = addTyping();
     try {
-      const data = await askWebhook(currentFile, text);
+      const data = await askWebhook(text);
       typing.remove();
       addAnswer(data);
     } catch (err) {
@@ -172,7 +193,7 @@
     errorEl.hidden = !msg;
   }
 
-  function loadFile(file) {
+  async function loadFile(file) {
     if (!file) return;
     const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
     if (!isPdf) {
@@ -180,7 +201,9 @@
       return;
     }
     showError("");
-    currentFile = file;
+    ingested = false;
+    syncControls();
+    const token = ++ingestToken;
     if (objectUrl) URL.revokeObjectURL(objectUrl);
     objectUrl = URL.createObjectURL(file);
     frame.src = objectUrl;
@@ -190,13 +213,34 @@
     fileName.title = file.name;
     clearBtn.hidden = false;
     uploadLabel.textContent = "Replace contract";
-    addMessage("Your contract is loaded. Ask me anything about it.", "bot");
+
+    // Index the contract once; chat stays disabled until this succeeds.
+    const status = addTyping();
+    status.classList.remove("typing");
+    status.textContent = "Indexing contract…";
+    try {
+      await ingestContract(file);
+      if (token !== ingestToken) return status.remove(); // superseded by a newer upload
+      status.remove();
+      ingested = true;
+      syncControls();
+      addMessage("Your contract is loaded. Ask me anything about it.", "bot");
+      input.focus();
+    } catch (err) {
+      status.remove();
+      if (token !== ingestToken) return;
+      console.error(err);
+      clearFile();
+      showError("Couldn't index the contract. Please check your connection and upload it again.");
+    }
   }
 
   function clearFile() {
+    ingestToken++; // cancel any ingestion still in flight
+    ingested = false;
+    syncControls();
     if (objectUrl) URL.revokeObjectURL(objectUrl);
     objectUrl = null;
-    currentFile = null;
     frame.removeAttribute("src");
     frame.hidden = true;
     dropZone.hidden = false;
@@ -228,4 +272,6 @@
     })
   );
   dropZone.addEventListener("drop", (e) => loadFile(e.dataTransfer.files[0]));
+
+  syncControls(); // chat starts disabled until a contract is indexed
 })();
