@@ -17,10 +17,16 @@
       </span>
       <span class="brand-name">Contract Review</span>
     </div>
-    <button id="upload-btn" class="btn btn-outline" type="button">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
-      <span id="upload-btn-label">Upload contract</span>
-    </button>
+    <div class="topbar-actions">
+      <button id="feedback-btn" class="btn btn-outline" type="button" aria-haspopup="dialog">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <span>Feedback</span>
+      </button>
+      <button id="upload-btn" class="btn btn-outline" type="button">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+        <span id="upload-btn-label">Upload contract</span>
+      </button>
+    </div>
     <input id="file-input" type="file" accept="application/pdf,.pdf" hidden>
   </header>
 
@@ -55,6 +61,22 @@
           <span class="dot" aria-hidden="true"></span>
           <span class="file-name">Ask about this contract</span>
         </div>
+        <button id="history-btn" class="btn btn-ghost" type="button" aria-expanded="false" aria-controls="history-view">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          <span id="history-btn-label">Chat history</span>
+        </button>
+      </div>
+
+      <!-- Saved chats (read from Supabase); covers the thread and composer when open -->
+      <div id="history-view" class="history-view" hidden>
+        <div id="history-toolbar" class="history-toolbar" hidden>
+          <button id="history-back" class="btn btn-ghost" type="button">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+            All contracts
+          </button>
+          <span id="history-title" class="history-title"></span>
+        </div>
+        <div id="history-body" class="history-body" aria-live="polite"></div>
       </div>
 
       <div id="messages" class="messages" aria-live="polite">
@@ -78,6 +100,78 @@
     </section>
   </main>
 
+  <!-- Feedback modal (frontend only; see feedback.js) -->
+  <dialog id="feedback-dialog" class="modal" aria-labelledby="feedback-title" aria-describedby="feedback-desc">
+    <div class="modal-header">
+      <div>
+        <h2 id="feedback-title" class="modal-title">Send feedback</h2>
+        <p id="feedback-desc" class="modal-desc">Tell us how Contract Review is working for you.</p>
+      </div>
+      <button type="button" class="btn btn-ghost btn-icon" data-feedback-close aria-label="Close feedback form">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg>
+      </button>
+    </div>
+
+    <form id="feedback-form" class="modal-body" novalidate>
+      <fieldset class="field rating" aria-describedby="rating-error">
+        <legend class="field-label">Rating</legend>
+        <div class="rating-scale">
+          <input class="rating-input" type="radio" name="rating" id="rating-1" value="1"><label class="rating-option" for="rating-1">1<span class="sr-only"> out of 5</span></label>
+          <input class="rating-input" type="radio" name="rating" id="rating-2" value="2"><label class="rating-option" for="rating-2">2<span class="sr-only"> out of 5</span></label>
+          <input class="rating-input" type="radio" name="rating" id="rating-3" value="3"><label class="rating-option" for="rating-3">3<span class="sr-only"> out of 5</span></label>
+          <input class="rating-input" type="radio" name="rating" id="rating-4" value="4"><label class="rating-option" for="rating-4">4<span class="sr-only"> out of 5</span></label>
+          <input class="rating-input" type="radio" name="rating" id="rating-5" value="5"><label class="rating-option" for="rating-5">5<span class="sr-only"> out of 5</span></label>
+        </div>
+        <div class="rating-ends" aria-hidden="true"><span>1 = Poor</span><span>5 = Excellent</span></div>
+        <p class="field-error" id="rating-error" hidden></p>
+      </fieldset>
+
+      <div class="field">
+        <label class="field-label" for="feedback-comment">Feedback</label>
+        <textarea class="control control-textarea" id="feedback-comment" name="comment" rows="4" maxlength="1000" aria-describedby="comment-error" placeholder="What worked well, and what could be better?"></textarea>
+        <p class="field-error" id="comment-error" hidden></p>
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="feedback-name">Name <span class="field-optional">(optional)</span></label>
+        <input class="control" type="text" id="feedback-name" name="name" autocomplete="name" maxlength="100" aria-describedby="name-error">
+        <p class="field-error" id="name-error" hidden></p>
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="feedback-email">Email <span class="field-optional">(optional)</span></label>
+        <input class="control" type="email" id="feedback-email" name="email" autocomplete="email" maxlength="200" aria-describedby="email-error">
+        <p class="field-error" id="email-error" hidden></p>
+      </div>
+
+      <div id="feedback-banner" class="banner banner-danger" role="alert" hidden>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>
+        <span>We couldn't send your feedback. Please try again.</span>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" data-feedback-close id="feedback-cancel">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="feedback-submit">
+          <span class="spinner" aria-hidden="true" hidden></span>
+          <span id="feedback-submit-label">Send feedback</span>
+        </button>
+      </div>
+    </form>
+
+    <div id="feedback-success" class="modal-body modal-success" role="status" hidden>
+      <span class="success-icon" aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
+      </span>
+      <h3 class="success-title">Thank you for your feedback</h3>
+      <p class="success-text">We appreciate you taking the time to help us improve.</p>
+      <button type="button" class="btn btn-primary" data-feedback-close id="feedback-done">Close</button>
+    </div>
+  </dialog>
+
+  <script src="env.js"></script>
+  <script src="supabase.js"></script>
   <script src="app.js"></script>
+  <script src="history.js"></script>
+  <script src="feedback.js"></script>
 </body>
 </html>

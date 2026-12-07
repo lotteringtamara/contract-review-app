@@ -26,6 +26,18 @@ If you want a local server instead, run this in the project folder and visit htt
 python3 -m http.server 8000
 ```
 
+## Supabase setup
+
+Feedback and saved chats are stored in Supabase (tables `feedback` and `chat_messages`).
+
+1. Copy `env.example.js` to `env.js`.
+2. Fill in your project's URL and **publishable (anon) key**. Never put a service-role key in frontend code.
+3. `env.js` is git-ignored, so your keys stay out of the repository.
+
+Row-level security allows the public to insert feedback (no reads), and to insert and read chat messages. Nothing can be updated or deleted from the app.
+
+Saved chats appear under **Chat history** in the chat panel, and the earlier conversation for a contract reloads when you upload a contract with the same file name.
+
 ## Webhook setup
 
 The webhook address is set at the top of `app.js` (`WEBHOOK_URL`). Chat answers only work when:

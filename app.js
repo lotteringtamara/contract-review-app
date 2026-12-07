@@ -23,6 +23,7 @@
   const chips = $("chips");
 
   let objectUrl = null;
+  let contractName = null; // display name of the loaded contract (no extension)
   let pending = false; // a chat request is in flight
   let ingested = false; // the current contract has been indexed successfully
   let ingestToken = 0; // lets a newer upload cancel an older one still in flight
@@ -36,16 +37,17 @@
   }
 
   // ---- Chat rendering ----
-  function scrollDown() {
-    messages.scrollTop = messages.scrollHeight;
+  function scrollDown(container = messages) {
+    container.scrollTop = container.scrollHeight;
   }
 
-  function addMessage(text, who) {
+  // `container` lets the history view reuse these exact renderers.
+  function addMessage(text, who, container = messages) {
     const el = document.createElement("div");
     el.className = "msg " + who;
     el.textContent = text;
-    messages.appendChild(el);
-    scrollDown();
+    container.appendChild(el);
+    scrollDown(container);
     return el;
   }
 
@@ -60,7 +62,7 @@
   }
 
   // Renders { response, citation[], reasoning } as an assistant reply.
-  function addAnswer(data) {
+  function addAnswer(data, container = messages) {
     const el = document.createElement("div");
     el.className = "msg bot answer";
 
@@ -97,8 +99,57 @@
       el.appendChild(why);
     }
 
-    messages.appendChild(el);
-    scrollDown();
+    container.appendChild(el);
+    scrollDown(container);
+  }
+
+  // Shared with history.js so saved chats render exactly like live ones.
+  window.ContractChat = { addMessage, addAnswer };
+
+  // ---- Persistence (Supabase) ----
+  // Never blocks or surfaces errors: a failed save is logged and ignored.
+  function saveTurn(contract, question, data) {
+    try {
+      window.ContractDB.insertChatMessage({
+        contract_name: contract,
+        question,
+        response: data.response,
+        citation: data.citation.length ? data.citation : null,
+        reasoning: data.reasoning || null,
+      }).catch((err) => console.warn("Could not save chat message:", err));
+    } catch (err) {
+      console.warn("Could not save chat message:", err);
+    }
+  }
+
+  // Loads earlier turns for a contract of the same name, placed above the
+  // "contract is loaded" message so history survives a reload. Best effort.
+  async function restoreHistory(name, token, anchor) {
+    try {
+      const rows = await window.ContractDB.fetchConversation(name);
+      if (!rows.length || token !== ingestToken || !anchor.isConnected) return;
+      const frag = document.createDocumentFragment();
+      const divider = document.createElement("div");
+      divider.className = "thread-divider";
+      divider.textContent = "Earlier conversation";
+      frag.appendChild(divider);
+      rows.forEach((r) => {
+        addMessage(r.question, "user", frag);
+        addAnswer(
+          { response: r.response, citation: r.citation || [], reasoning: r.reasoning || "" },
+          frag
+        );
+      });
+      messages.insertBefore(frag, anchor);
+      scrollDown();
+    } catch (err) {
+      console.warn("Could not load earlier conversation:", err);
+    }
+  }
+
+  function contractNameFrom(file) {
+    const base = (file.name || "").replace(/\.[^./\\]+$/, "").trim();
+    return base || "Untitled contract";
   }
 
   // Normalizes the webhook payload (tolerates n8n wrapping it in an array
@@ -156,12 +207,14 @@
       return;
     }
 
+    const contract = contractName || "Untitled contract";
     setPending(true);
     const typing = addTyping();
     try {
       const data = await askWebhook(text);
       typing.remove();
       addAnswer(data);
+      saveTurn(contract, text, data); // after the reply is shown; fire and forget
     } catch (err) {
       typing.remove();
       console.error(err);
@@ -202,6 +255,7 @@
     }
     showError("");
     ingested = false;
+    contractName = contractNameFrom(file);
     syncControls();
     const token = ++ingestToken;
     if (objectUrl) URL.revokeObjectURL(objectUrl);
@@ -224,8 +278,9 @@
       status.remove();
       ingested = true;
       syncControls();
-      addMessage("Your contract is loaded. Ask me anything about it.", "bot");
+      const loadedMsg = addMessage("Your contract is loaded. Ask me anything about it.", "bot");
       input.focus();
+      restoreHistory(contractName, token, loadedMsg); // not awaited: never delays chat
     } catch (err) {
       status.remove();
       if (token !== ingestToken) return;
@@ -238,6 +293,7 @@
   function clearFile() {
     ingestToken++; // cancel any ingestion still in flight
     ingested = false;
+    contractName = null;
     syncControls();
     if (objectUrl) URL.revokeObjectURL(objectUrl);
     objectUrl = null;
