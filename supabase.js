@@ -7,11 +7,11 @@
   const SUMMARY_LIMIT = 1000; // latest rows scanned for the contract list
 
   function config() {
-    const cfg = window.ENV || {};
+    const cfg = window.APP_CONFIG || {};
     const url = (cfg.SUPABASE_URL || "").replace(/\/+$/, "");
     const key = cfg.SUPABASE_ANON_KEY || "";
-    if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url) || !key || /YOUR-/.test(key + url)) {
-      throw new Error("Supabase is not configured. Copy env.example.js to env.js and fill it in.");
+    if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url) || !key || /YOUR[-_]/.test(key + url)) {
+      throw new Error("Supabase is not configured. Copy config.example.js to config.js and fill it in.");
     }
     return { url, key };
   }

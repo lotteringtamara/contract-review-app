@@ -1,10 +1,13 @@
 (function () {
+  // All URLs and keys come from config.js (window.APP_CONFIG).
+  const CONFIG = window.APP_CONFIG || {};
   // Ingestion: receives the PDF once, right after upload.
-  const INGEST_URL =
-    "https://tamaralottering.app.n8n.cloud/webhook-test/8c3f7668-a0db-4757-a96b-5e0ab5b462f8";
+  const INGEST_URL = CONFIG.INGEST_WEBHOOK_URL;
   // Chat: receives only the typed message, once per turn.
-  const CHAT_URL =
-    "https://tamaralottering.app.n8n.cloud/webhook-test/7819dc21-2556-4580-8e20-2295e09e2915";
+  const CHAT_URL = CONFIG.CHAT_WEBHOOK_URL;
+  if (!INGEST_URL || !CHAT_URL) {
+    console.error("Missing webhook URLs. Copy config.example.js to config.js and fill it in.");
+  }
   const EMPTY_NAME = "No contract uploaded";
 
   const $ = (id) => document.getElementById(id);

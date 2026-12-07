@@ -30,9 +30,9 @@ python3 -m http.server 8000
 
 Feedback and saved chats are stored in Supabase (tables `feedback` and `chat_messages`).
 
-1. Copy `env.example.js` to `env.js`.
-2. Fill in your project's URL and **publishable (anon) key**. Never put a service-role key in frontend code.
-3. `env.js` is git-ignored, so your keys stay out of the repository.
+1. Copy `config.example.js` to `config.js`.
+2. Fill in your project's URL and **publishable (anon) key**, plus the two n8n webhook URLs. Never put a service-role key in frontend code.
+3. `config.js` is git-ignored, so your keys stay out of the repository. The app is opened as a plain file, so it reads `config.js` (not a `.env` file).
 
 Row-level security allows the public to insert feedback (no reads), and to insert and read chat messages. Nothing can be updated or deleted from the app.
 
